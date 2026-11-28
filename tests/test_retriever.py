@@ -199,3 +199,7 @@ def run_all_retrieval_tests() -> bool:
 if __name__ == "__main__":
     success = run_all_retrieval_tests()
     sys.exit(0 if success else 1)
+
+
+def test_all_retrieval_scenarios():
+    assert run_all_retrieval_tests()

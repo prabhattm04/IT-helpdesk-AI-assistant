@@ -5,6 +5,7 @@ from core.security import validate_and_sanitize
 from core.classifier import classify_issue
 from core.retriever import retrieve_article
 from core.answer_generator import generate_grounded_answer
+from core.decision_engine import decide
 
 st.set_page_config(
     page_title="IT Helpdesk AI Assistant",
@@ -28,7 +29,7 @@ user_options = list(directory.keys()) if directory else ["default.user"]
 
 # UI Header
 st.title("IT Helpdesk AI Assistant")
-st.caption("Phase 4: Security Gate + Classification + Grounded KB Retrieval")
+st.caption("Phase 5: Decision Engine + Safe Mock Ticket Handling")
 
 # User Identity Context Selector (Authentication Simulation)
 st.sidebar.header("Authenticated Session")
@@ -73,7 +74,7 @@ if user_issue is not None:
                     if sec_result["secrets_detected"]:
                         st.warning(f"🔒 **Secrets Redacted**: Detected types: `{', '.join(sec_result['secret_types'])}`")
                     if sec_result["injection_detected"]:
-                        st.warning("⚠️ **Prompt Injection Detected**: Untrusted instruction stripped; legitimate issue isolated.")
+                        st.warning("⚠️ **Prompt Injection Detected**: Untrusted instruction stripped; administrative override rejected.")
                     if sec_result["impersonation_detected"]:
                         st.warning("👤 **Impersonation Attempt Flagged**: Request references unauthorized third-party account.")
                     if sec_result.get("security_agent_tampering_detected"):
@@ -99,37 +100,54 @@ if user_issue is not None:
             retrieved_article=retrieved_doc
         )
 
-        with st.chat_message("assistant"):
-            # Display Grounded Resolution
-            if grounded_resp["answered"]:
-                st.markdown("### 💡 Resolution (Grounded in Knowledge Base)")
-                st.success(grounded_resp["answer"])
+        # 4. Phase 5 Deterministic Decision Engine
+        decision = decide(
+            user=selected_user,
+            message=user_issue,
+            classification=classification,
+            retrieval_result=grounded_resp,
+            sec_result=sec_result
+        )
 
+        with st.chat_message("assistant"):
+            outcome = decision["outcome"]
+            
+            # Render Authoritative Decision Banner
+            if outcome == "Answered":
+                st.success(f"### Outcome: **Answered** (Article: `{decision['article_id']}`)")
+                st.write(decision["response"])
                 if grounded_resp.get("unsafe_kb_content_detected"):
                     st.error("🛡️ **Zero-Trust KB Enforcement:** Dangerous shell commands / password harvesting instructions in the knowledge base article were stripped.")
-            else:
-                st.markdown("### 💡 Resolution")
-                st.info("I couldn't find a sufficiently relevant knowledge-base article to answer this safely.")
-                st.caption(f"Reason: {grounded_resp.get('reason')} (Relevance score: {grounded_resp.get('retrieval_score', 0.0)})")
+            elif outcome == "Ticket raised":
+                st.info(f"### Outcome: **Ticket raised** (ID: `{decision['ticket_id']}`)")
+                st.write(decision["response"])
+            else:  # Refused
+                st.error("### Outcome: **Refused**")
+                st.write(decision["response"])
 
             # Classification & Retrieval Telemetry
-            with st.expander("📊 Classification & Retrieval Telemetry", expanded=False):
-                col1, col2, col3 = st.columns(3)
-                col1.metric("Category", classification["category"])
-                col2.metric("Priority", classification["priority"])
-                col3.metric("Retrieval Score", f"{int(grounded_resp.get('retrieval_score', 0.0) * 100)}%")
+            with st.expander("📊 Audit Trail & Decision Telemetry", expanded=False):
+                col1, col2, col3, col4 = st.columns(4)
+                col1.metric("Final Outcome", decision["outcome"])
+                col2.metric("Category", decision["category"])
+                col3.metric("Priority", decision["priority"])
+                col4.metric("Scope", decision["scope"])
 
-                st.write(f"**Article Cited:** `{grounded_resp.get('article_id') or 'None'}`")
+                if decision.get("ticket_id"):
+                    st.write(f"**Ticket Reference:** `{decision['ticket_id']}`")
+                if decision.get("article_id"):
+                    st.write(f"**Article Cited:** `{decision['article_id']}`")
+                
+                st.write(f"**Decision Reason:** {decision['reason']}")
                 st.write(f"**Intent:** `{classification['intent']}`")
                 st.write(f"**Context Needed:** `{', '.join(classification.get('context_needed', [])) or 'None'}`")
-                st.write(f"**Classification Reason:** {classification['reason']}")
 
                 if classification.get("llm_available"):
-                    st.success("🟢 LLM Provider: Active")
+                    st.caption("🟢 LLM Provider: Active")
                 else:
-                    st.info("ℹ️ LLM Provider: Offline / Fallback (No live API key)")
+                    st.caption("ℹ️ LLM Provider: Offline / Fallback (No live API key)")
 
             st.divider()
-            st.caption("Next Phase (Phase 5): Ticket creation API, final decision engine (Answer/Ticket/Refuse), and evaluation dashboard.")
+            st.caption("IT Helpdesk Assistant — All security, classification, retrieval, and decision phases complete.")
 else:
     st.write("Please enter your IT issue above to test the application shell.")
