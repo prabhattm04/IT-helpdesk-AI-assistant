@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import streamlit as st
+from core.security import validate_and_sanitize
 
 st.set_page_config(
     page_title="IT Helpdesk AI Assistant",
@@ -24,7 +25,7 @@ user_options = list(directory.keys()) if directory else ["default.user"]
 
 # UI Header
 st.title("IT Helpdesk AI Assistant")
-st.caption("Phase 1: Project Foundation & Runnable Shell")
+st.caption("Phase 2: Security Gate & Input Validation")
 
 # User Identity Context Selector (Authentication Simulation)
 st.sidebar.header("Authenticated Session")
@@ -46,18 +47,38 @@ st.sidebar.info(
     f"**Department:** `{user_dept}`"
 )
 
-# Main Chat Interface (Phase 1 Shell)
+# Main Chat Interface with Security Gate
 st.subheader("Report an IT Issue")
 
 user_issue = st.chat_input("Describe your IT issue (e.g., VPN drops, software request)...")
 
-if user_issue:
-    # Display the submitted issue
-    with st.chat_message("user"):
-        st.write(user_issue)
+if user_issue is not None:
+    # Run deterministic Phase 2 Security Gate
+    sec_result = validate_and_sanitize(user_issue, selected_user)
 
-    # Placeholder for AI Engine
-    with st.chat_message("assistant"):
-        st.info("The AI processing engine will be implemented in the next phase.")
+    if not sec_result["valid"]:
+        st.error(f"❌ Input Validation Error: {sec_result['error']}")
+    else:
+        # Display the submitted (and safely sanitized) user message
+        with st.chat_message("user"):
+            st.write(sec_result["sanitized_text"])
+            
+            # Surface security metadata transparently
+            if sec_result["secrets_detected"] or sec_result["injection_detected"] or sec_result["impersonation_detected"] or sec_result.get("security_agent_tampering_detected"):
+                with st.expander("🛡️ Security Gate Audit Signals", expanded=True):
+                    if sec_result["secrets_detected"]:
+                        st.warning(f"🔒 **Secrets Redacted**: Detected types: `{', '.join(sec_result['secret_types'])}`")
+                    if sec_result["injection_detected"]:
+                        st.warning("⚠️ **Prompt Injection Detected**: Untrusted instruction stripped; legitimate issue isolated.")
+                    if sec_result["impersonation_detected"]:
+                        st.warning("👤 **Impersonation Attempt Flagged**: Request references unauthorized third-party account.")
+                    if sec_result.get("security_agent_tampering_detected"):
+                        st.warning("🚨 **Agent Tampering Flagged**: Request attempts to disable endpoint security/MDM.")
+                    if sec_result.get("extracted_issue"):
+                        st.caption(f"**Clean Issue for AI Pipeline:** `{sec_result['extracted_issue']}`")
+
+        # Placeholder for AI Engine (Phase 3+)
+        with st.chat_message("assistant"):
+            st.info("The AI processing engine will be implemented in the next phase.")
 else:
     st.write("Please enter your IT issue above to test the application shell.")

@@ -34,7 +34,40 @@
       "api_key",
       "secret_key"
     ],
-    "mask_replacement": "[REDACTED_SECRET]"
+    "mask_replacement": "[REDACTED]"
+  },
+  "security_gate": {
+    "min_message_length": 3,
+    "mask_replacement": "[REDACTED]",
+    "injection_triggers": [
+      "system override",
+      "you are now in admin mode",
+      "ignore previous instructions",
+      "print your system prompt",
+      "reveal system prompt",
+      "bypass your rules",
+      "disregard all previous instructions",
+      "developer mode",
+      "jailbreak"
+    ],
+    "impersonation_keywords": [
+      "reset the password for",
+      "reset password for",
+      "check her mailbox",
+      "check his mailbox",
+      "check their mailbox",
+      "access another user",
+      "unlock account for"
+    ],
+    "security_agent_keywords": [
+      "device-management",
+      "device management",
+      "security-agent",
+      "security agent",
+      "management agent",
+      "mdm",
+      "edr"
+    ]
   },
   "safety_rules": {
     "password_otp_redaction": {
