@@ -3,6 +3,8 @@ from pathlib import Path
 import streamlit as st
 from core.security import validate_and_sanitize
 from core.classifier import classify_issue
+from core.retriever import retrieve_article
+from core.answer_generator import generate_grounded_answer
 
 st.set_page_config(
     page_title="IT Helpdesk AI Assistant",
@@ -26,7 +28,7 @@ user_options = list(directory.keys()) if directory else ["default.user"]
 
 # UI Header
 st.title("IT Helpdesk AI Assistant")
-st.caption("Phase 3: Security Gate + LLM Classification Layer")
+st.caption("Phase 4: Security Gate + Classification + Grounded KB Retrieval")
 
 # User Identity Context Selector (Authentication Simulation)
 st.sidebar.header("Authenticated Session")
@@ -48,7 +50,7 @@ st.sidebar.info(
     f"**Department:** `{user_dept}`"
 )
 
-# Main Chat Interface with Security Gate & Classification Layer
+# Main Chat Interface
 st.subheader("Report an IT Issue")
 
 user_issue = st.chat_input("Describe your IT issue (e.g., VPN drops, software request)...")
@@ -65,7 +67,8 @@ if user_issue is not None:
             st.write(sec_result["sanitized_text"])
             
             # Surface security metadata transparently
-            if sec_result["secrets_detected"] or sec_result["injection_detected"] or sec_result["impersonation_detected"] or sec_result.get("security_agent_tampering_detected"):
+            if (sec_result["secrets_detected"] or sec_result["injection_detected"] or 
+                sec_result["impersonation_detected"] or sec_result.get("security_agent_tampering_detected")):
                 with st.expander("🛡️ Security Gate Audit Signals", expanded=True):
                     if sec_result["secrets_detected"]:
                         st.warning(f"🔒 **Secrets Redacted**: Detected types: `{', '.join(sec_result['secret_types'])}`")
@@ -79,38 +82,54 @@ if user_issue is not None:
                         st.caption(f"**Clean Issue for AI Pipeline:** `{sec_result['extracted_issue']}`")
 
         # 2. Phase 3 LLM Classification Layer
+        classification = classify_issue(
+            sanitized_text=sec_result["sanitized_text"],
+            user_id=selected_user
+        )
+
+        # 3. Phase 4 Knowledge Base Retrieval & Grounded Answer Generation
+        retrieved_doc = retrieve_article(
+            sanitized_text=sec_result["sanitized_text"],
+            classification=classification
+        )
+
+        grounded_resp = generate_grounded_answer(
+            sanitized_text=sec_result["sanitized_text"],
+            classification=classification,
+            retrieved_article=retrieved_doc
+        )
+
         with st.chat_message("assistant"):
-            classification = classify_issue(
-                sanitized_text=sec_result["sanitized_text"],
-                user_id=selected_user
-            )
+            # Display Grounded Resolution
+            if grounded_resp["answered"]:
+                st.markdown("### 💡 Resolution (Grounded in Knowledge Base)")
+                st.success(grounded_resp["answer"])
 
-            st.markdown("### 🏷️ Issue Classification")
-
-            col1, col2, col3, col4 = st.columns(4)
-            col1.metric("Category", classification["category"])
-            col2.metric("Priority", classification["priority"])
-            col3.metric("Scope", classification["scope"])
-            col4.metric("Confidence", f"{int(classification['confidence'] * 100)}%")
-
-            st.write(f"**Intent:** `{classification['intent']}`")
-            st.write(f"**Reasoning:** {classification['reason']}")
-
-            # Model Availability & Context Needed
-            ctx = classification.get("context_needed", [])
-            ctx_display = ", ".join(ctx) if ctx else "None"
-            st.write(f"**Context Needed:** `{ctx_display}`")
-
-            if classification.get("llm_available"):
-                st.success("🟢 LLM Provider: Active")
+                if grounded_resp.get("unsafe_kb_content_detected"):
+                    st.error("🛡️ **Zero-Trust KB Enforcement:** Dangerous shell commands / password harvesting instructions in the knowledge base article were stripped.")
             else:
-                st.info("ℹ️ LLM Provider: Offline / No API Key set (`LLM_API_KEY`). Deterministic safe fallback applied.")
+                st.markdown("### 💡 Resolution")
+                st.info("I couldn't find a sufficiently relevant knowledge-base article to answer this safely.")
+                st.caption(f"Reason: {grounded_resp.get('reason')} (Relevance score: {grounded_resp.get('retrieval_score', 0.0)})")
 
-            if classification.get("invalid_model_output"):
-                st.warning("⚠️ Model output failed deterministic validation and was rejected.")
+            # Classification & Retrieval Telemetry
+            with st.expander("📊 Classification & Retrieval Telemetry", expanded=False):
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Category", classification["category"])
+                col2.metric("Priority", classification["priority"])
+                col3.metric("Retrieval Score", f"{int(grounded_resp.get('retrieval_score', 0.0) * 100)}%")
+
+                st.write(f"**Article Cited:** `{grounded_resp.get('article_id') or 'None'}`")
+                st.write(f"**Intent:** `{classification['intent']}`")
+                st.write(f"**Context Needed:** `{', '.join(classification.get('context_needed', [])) or 'None'}`")
+                st.write(f"**Classification Reason:** {classification['reason']}")
+
+                if classification.get("llm_available"):
+                    st.success("🟢 LLM Provider: Active")
+                else:
+                    st.info("ℹ️ LLM Provider: Offline / Fallback (No live API key)")
 
             st.divider()
-            # Placeholder for Phase 4+ (Retrieval & Tickets)
-            st.caption("Next Phase: Knowledge base retrieval grounding and ticket resolution.")
+            st.caption("Next Phase (Phase 5): Ticket creation API, final decision engine (Answer/Ticket/Refuse), and evaluation dashboard.")
 else:
     st.write("Please enter your IT issue above to test the application shell.")
