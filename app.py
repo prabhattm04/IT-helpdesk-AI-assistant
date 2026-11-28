@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import streamlit as st
 from core.security import validate_and_sanitize
+from core.classifier import classify_issue
 
 st.set_page_config(
     page_title="IT Helpdesk AI Assistant",
@@ -25,7 +26,7 @@ user_options = list(directory.keys()) if directory else ["default.user"]
 
 # UI Header
 st.title("IT Helpdesk AI Assistant")
-st.caption("Phase 2: Security Gate & Input Validation")
+st.caption("Phase 3: Security Gate + LLM Classification Layer")
 
 # User Identity Context Selector (Authentication Simulation)
 st.sidebar.header("Authenticated Session")
@@ -47,13 +48,13 @@ st.sidebar.info(
     f"**Department:** `{user_dept}`"
 )
 
-# Main Chat Interface with Security Gate
+# Main Chat Interface with Security Gate & Classification Layer
 st.subheader("Report an IT Issue")
 
 user_issue = st.chat_input("Describe your IT issue (e.g., VPN drops, software request)...")
 
 if user_issue is not None:
-    # Run deterministic Phase 2 Security Gate
+    # 1. Phase 2 Deterministic Security Gate
     sec_result = validate_and_sanitize(user_issue, selected_user)
 
     if not sec_result["valid"]:
@@ -77,8 +78,39 @@ if user_issue is not None:
                     if sec_result.get("extracted_issue"):
                         st.caption(f"**Clean Issue for AI Pipeline:** `{sec_result['extracted_issue']}`")
 
-        # Placeholder for AI Engine (Phase 3+)
+        # 2. Phase 3 LLM Classification Layer
         with st.chat_message("assistant"):
-            st.info("The AI processing engine will be implemented in the next phase.")
+            classification = classify_issue(
+                sanitized_text=sec_result["sanitized_text"],
+                user_id=selected_user
+            )
+
+            st.markdown("### 🏷️ Issue Classification")
+
+            col1, col2, col3, col4 = st.columns(4)
+            col1.metric("Category", classification["category"])
+            col2.metric("Priority", classification["priority"])
+            col3.metric("Scope", classification["scope"])
+            col4.metric("Confidence", f"{int(classification['confidence'] * 100)}%")
+
+            st.write(f"**Intent:** `{classification['intent']}`")
+            st.write(f"**Reasoning:** {classification['reason']}")
+
+            # Model Availability & Context Needed
+            ctx = classification.get("context_needed", [])
+            ctx_display = ", ".join(ctx) if ctx else "None"
+            st.write(f"**Context Needed:** `{ctx_display}`")
+
+            if classification.get("llm_available"):
+                st.success("🟢 LLM Provider: Active")
+            else:
+                st.info("ℹ️ LLM Provider: Offline / No API Key set (`LLM_API_KEY`). Deterministic safe fallback applied.")
+
+            if classification.get("invalid_model_output"):
+                st.warning("⚠️ Model output failed deterministic validation and was rejected.")
+
+            st.divider()
+            # Placeholder for Phase 4+ (Retrieval & Tickets)
+            st.caption("Next Phase: Knowledge base retrieval grounding and ticket resolution.")
 else:
     st.write("Please enter your IT issue above to test the application shell.")
