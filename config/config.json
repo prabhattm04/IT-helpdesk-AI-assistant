@@ -19,7 +19,19 @@
     "Low",
     "Medium",
     "High",
-    "Critical"
+    "P1"
+  ],
+  "allowed_scopes": [
+    "in_scope",
+    "out_of_scope",
+    "unclear"
+  ],
+  "allowed_intents": [
+    "troubleshoot",
+    "request",
+    "status_check",
+    "access_request",
+    "other"
   ],
   "retrieval": {
     "confidence_threshold": 0.70,
