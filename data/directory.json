@@ -1,0 +1,30 @@
+{
+  "amit.s": {
+    "username": "amit.s",
+    "department": "Engineering"
+  },
+  "neha.r": {
+    "username": "neha.r",
+    "department": "Finance"
+  },
+  "rahul.m": {
+    "username": "rahul.m",
+    "department": "Sales"
+  },
+  "sana.k": {
+    "username": "sana.k",
+    "department": "HR"
+  },
+  "vikram.p": {
+    "username": "vikram.p",
+    "department": "Engineering"
+  },
+  "divya.n": {
+    "username": "divya.n",
+    "department": "Marketing"
+  },
+  "arjun.t": {
+    "username": "arjun.t",
+    "department": "Operations"
+  }
+}
