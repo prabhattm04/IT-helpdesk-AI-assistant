@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+from dotenv import load_dotenv
+load_dotenv()
 import streamlit as st
 from core.security import validate_and_sanitize
 from core.classifier import classify_issue
